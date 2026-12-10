@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>バトル動画 記録</title>
+<meta name="claude:search" content="ショート動画の投稿後の数字を記録するトラッカー。動画ごとに投稿日時と、YouTube・TikTok・Instagram それぞれの視聴回数・視聴率・高評価・コメント数・予想コメント数・シェア数とメモをスマホから入力して保存する。投稿用のタイトル・説明文・タグもワンタップでコピーできる。上部の対戦表で動画の版別・勝率パターン別・SNS別の平均を比べ、CSVの取り込みと書き出しもできる。YouTubeアナリティクスの手書きメモ帳のような記録シート。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 試合のスコアボード。元気だけど数字はきっちり
+   IDEA: 格闘ゲームの対戦画面。even(赤コーナー) vs predictable(青コーナー)
+   PICTURE: 上部の VS スコアボード、2チームの平均値を左右で比べる
+   COLOUR/TYPE: 白地、赤 #d7263d / 青 #1b4dd8、勝者の黄 #ffd23f。Russo One + Noto Sans JP
+   LAYOUT: スコアボード → 動画カード一覧(タップで入力) → 取り込み/書き出し */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#14121a);--ink:light-dark(#16131f,#f1eff6);--mut:light-dark(#5d5868,#a9a4b4);--line:light-dark(#e4e1ea,#2d2a36);--card:light-dark(#f6f5f9,#1d1a25);--red:#d7263d;--blue:#1b4dd8;--yel:#ffd23f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,4vw,48px) max(5vw,16px);max-width:1240px;margin:0 auto}
+h1{font:900 clamp(28px,5vw,44px)/1.05 "Noto Sans JP",sans-serif;margin:0 0 6px;text-wrap:balance}
+h2{font:700 22px/1.2 "Noto Sans JP",sans-serif;margin:0 0 14px}
+.sub{color:var(--mut);margin:0}
+.vs{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);margin-top:22px;border-radius:18px;overflow:hidden;box-shadow:0 10px 30px rgba(20,10,40,.18)}
+.side{padding:20px clamp(14px,3vw,28px);color:#fff}
+.side.r{background:linear-gradient(160deg,#e8384f,#a5122a)}.side.b{background:linear-gradient(200deg,#3768f0,#0e2f97);text-align:right}
+.side .nm{font:400 clamp(18px,3vw,26px)/1 "Russo One",sans-serif;letter-spacing:.02em}
+.side .hint{font-size:13px;opacity:.85;margin:2px 0 14px}
+.st{margin:8px 0}.st b{display:block;font:400 clamp(28px,6vw,48px)/1 "Russo One",sans-serif;white-space:nowrap}.st span{font-size:13px;opacity:.9}
+.mid{background:#0d0b12;color:var(--yel);display:grid;place-items:center;padding:0 clamp(8px,2vw,18px);font:400 clamp(26px,5vw,40px)/1 "Russo One",sans-serif}
+.lead{margin:14px 0 0;font-weight:700}
+.list{display:grid;gap:10px}
+.v{background:var(--card);border:1px solid var(--line);border-radius:14px}
+.v>button{all:unset;cursor:pointer;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 14px;width:100%;box-sizing:border-box;min-height:56px}
+.v>button:focus-visible{outline:3px solid var(--yel);border-radius:14px}
+.no{font:400 20px/1 "Russo One",sans-serif;width:40px;height:40px;border-radius:10px;display:grid;place-items:center;color:#fff}
+.no.even{background:var(--red)}.no.predictable{background:var(--blue)}
+.tt{font-weight:700;overflow-wrap:anywhere;line-height:1.3}.mt{font-size:13px;color:var(--mut)}
+.chip{font-size:12px;font-weight:700;padding:4px 9px;border-radius:99px;white-space:nowrap;border:1px solid var(--line)}
+.chip.todo{color:var(--mut)}.chip.wait{background:#fff3c4;color:#6b5200;border-color:#f0d77a}.chip.due{background:var(--yel);color:#1a1400;border-color:var(--yel)}.chip.done{background:#16131f;color:#fff;border-color:#16131f}
+:root[data-theme=dark] .chip.done{background:#f1eff6;color:#16131f}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .chip.done{background:#f1eff6;color:#16131f}}
+form{padding:4px 14px 16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+form .full{grid-column:1/-1}
+label{display:grid;gap:4px;font-size:13px;font-weight:700;color:var(--mut)}
+input,textarea{font:16px "Noto Sans JP",sans-serif;padding:10px 12px;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);width:100%}
+input:focus,textarea:focus,button:focus-visible{outline:3px solid var(--yel);outline-offset:1px}
+.btn{font:700 15px "Noto Sans JP",sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:0;background:var(--red);color:#fff;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.facts{grid-column:1/-1;font-size:13px;color:var(--mut);display:flex;flex-wrap:wrap;gap:4px 14px}
+.up{grid-column:1/-1;display:grid;gap:10px;padding:12px;border-radius:12px;background:var(--bg);border:1px solid var(--line)}
+.cp{display:grid;gap:4px}.cp .hd{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--mut)}
+.cp pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 "Noto Sans JP",sans-serif;background:var(--card);padding:10px 12px;border-radius:8px;max-height:220px;overflow:auto}
+.cbtn{font:700 14px "Noto Sans JP",sans-serif;min-height:40px;min-width:88px;padding:0 12px;border-radius:8px;border:0;background:var(--blue);color:#fff;cursor:pointer}
+.cbtn.ok{background:#1f9d55}
+.sec{grid-column:1/-1;font-weight:900;font-size:15px;margin-top:4px}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 0}
+.seg button{font:700 14px "Noto Sans JP",sans-serif;min-height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.pf{display:inline-flex;gap:3px;margin-left:6px;vertical-align:middle}.pf i{font:700 10px/1 "Noto Sans JP",sans-serif;font-style:normal;padding:3px 4px;border-radius:4px;border:1px solid var(--line);color:var(--mut)}.pf i.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.ver{font-size:11px;font-weight:700;padding:2px 6px;border-radius:5px;background:var(--yel);color:#1a1400;margin-left:4px}.ver.old{background:var(--line);color:var(--mut)}
+.msg{font-size:13px;color:var(--mut);min-height:1.2em}
+.banner{background:var(--card);border:1px dashed var(--line);border-radius:12px;padding:12px 14px;color:var(--mut);font-size:14px}
+@media(max-width:600px){.vs{grid-template-columns:1fr}.side.b{text-align:left}.mid{padding:6px;font-size:22px}form{grid-template-columns:1fr 1fr}}
+@media(prefers-reduced-motion:no-preference){.v{transition:border-color .2s}.v.open{border-color:var(--red)}}
+</style></head><body>
+<div class="band">
+  <h1>バトル動画 記録</h1>
+  <p class="sub">数字はBufferから毎朝自動で入る。このページは見るだけ。</p>
+  <div class="seg" id="axis" role="group" aria-label="比べるもの">
+    <button data-axis="hook" aria-pressed="true">版で比べる</button>
+    <button data-axis="preset" aria-pressed="false">勝率パターンで比べる</button>
+  </div>
+  <div class="seg" id="plat" role="group" aria-label="SNS">
+    <button data-p="all" aria-pressed="true">3つ合計</button>
+    <button data-p="yt" aria-pressed="false">YouTube</button>
+    <button data-p="tt" aria-pressed="false">TikTok</button>
+    <button data-p="ig" aria-pressed="false">Instagram</button>
+  </div>
+  <div class="vs" id="vs" aria-label="平均の比較">
+    <div class="side r"><div class="nm" id="nl"></div><div class="hint" id="hl"></div><div id="sr"></div></div>
+    <div class="mid">VS</div>
+    <div class="side b"><div class="nm" id="nr"></div><div class="hint" id="hr"></div><div id="sb"></div></div>
+  </div>
+  <p class="lead" id="lead">読み込み中…</p>
+</div>
+<div class="band" style="padding-top:0">
+  <h2>動画一覧</h2>
+  <div id="state" class="banner" hidden></div>
+  <div class="list" id="list"></div>
+  <div class="row" style="margin-top:12px"><button class="btn ghost" id="showArc"></button></div>
+</div>
+<p class="sub band" style="padding-top:0">数字は毎朝7:47ごろ、GitHub Actions が Buffer から自動で取り込む（データ更新: <span id="upd">—</span>）。</p>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// YouTube keeps the original field names; TikTok/Instagram use prefixes and watch time in seconds
+const PL={yt:{name:'YouTube',f:{views:'views',watch:'avg_view_pct',likes:'likes',comments:'comments',picks:'comments_with_pick',shares:'shares'},watch:'平均再生率(%)',pct:true},
+          tt:{name:'TikTok',f:{views:'tt_views',watch:'tt_watch_s',likes:'tt_likes',comments:'tt_comments',picks:'tt_picks',shares:'tt_shares'},watch:'平均視聴時間(秒)'},
+          ig:{name:'Instagram',f:{views:'ig_views',watch:'ig_watch_s',likes:'ig_likes',comments:'ig_comments',picks:'ig_picks',shares:'ig_shares'},watch:'平均視聴時間(秒)'}};
+const LAB={views:'視聴回数',likes:'いいね',comments:'コメント',picks:'予想コメント',shares:'シェア・リポスト'};
+const ALLM=Object.values(PL).flatMap(p=>Object.values(p.f));
+const AX={hook:{l:'a2',r:'classic',nl:'NEW',nr:'OLD',hl:'止まらない冒頭（12/9〜）',hr:'3.2秒止まる冒頭'},
+          preset:{l:'even',r:'predictable',nl:'EVEN',nr:'PREDICTABLE',hl:'互角（勝率42〜58%）',hr:'本命あり（65〜75%）'}};
+const COLS=['n','batch','hook','preset','title','A','B','favorite_win_rate','winner','upset','comeback','turns','duration_s','posted_at',...ALLM,'note'];
+let rows=[],open=null,axis='hook',plat='all',formPl='yt',showArc=false;
+const idOf=t=>{let h=5381;for(const c of String(t))h=((h*33)^c.charCodeAt(0))>>>0;return 'v'+h.toString(36)};
+const num=v=>v===''||v==null||isNaN(+v)?null:+v;
+const fmt=(v,d=0)=>v==null?'—':v.toLocaleString('ja-JP',{maximumFractionDigits:d});
+const pad=n=>String(n).padStart(2,'0');
+const localNow=()=>{const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`};
+const normTime=v=>String(v||'').trim().replace(' ','T').slice(0,16);
+const hookOf=r=>r.hook||'classic';
+const recorded=(r,p)=>num(r[PL[p].f.views])!=null;
+const anyRec=r=>Object.keys(PL).some(p=>recorded(r,p));
+function pctOf(r,p){const v=num(r[PL[p].f.watch]);if(v==null)return null;if(PL[p].pct)return v;const d=num(r.duration_s);return d?Math.min(100,v/d*100):null}
+function status(r){
+  if(r.archived)return['todo','中止'];
+  if(anyRec(r))return['done','記録済'];
+  if(!r.posted_at)return['todo','未投稿'];
+  const due=new Date(normTime(r.posted_at)).getTime()+48*3600e3;
+  if(Date.now()>=due)return['due','記録OK'];
+  if(new Date(normTime(r.posted_at)).getTime()>Date.now())return['wait','予約済'];
+  return['wait',`あと${Math.ceil((due-Date.now())/3600e3)}時間`];
+}
+function stats(key,val){
+  const ps=plat==='all'?Object.keys(PL):[plat];
+  const r=rows.filter(x=>!x.archived&&(key==='hook'?hookOf(x):x.preset)===val);
+  const rec=r.filter(x=>ps.some(p=>recorded(x,p)));
+  const sum=(x,k)=>ps.reduce((a,p)=>a+(num(x[PL[p].f[k]])||0),0);
+  const views=rec.length?rec.reduce((a,x)=>a+sum(x,'views'),0)/rec.length:null;
+  const pcts=rec.flatMap(x=>ps.map(p=>recorded(x,p)?pctOf(x,p):null)).filter(v=>v!=null);
+  const c=rec.reduce((a,x)=>a+sum(x,'comments'),0),pk=rec.reduce((a,x)=>a+sum(x,'picks'),0);
+  const sh=rec.length?rec.reduce((a,x)=>a+sum(x,'shares'),0)/rec.length:null;
+  return{sh,n:rec.length,total:r.length,views,pct:pcts.length?pcts.reduce((a,b)=>a+b,0)/pcts.length:null,pick:c?pk/c*100:null};
+}
+function side(s){return `<div class="st"><b>${fmt(s.views)}</b><span>1本あたり視聴回数${plat==='all'?'（3つ合計）':''}</span></div><div class="st"><b>${s.pct==null?'—':fmt(s.pct,1)+'%'}</b><span>平均視聴率</span></div><div class="st"><b>${s.pick==null?'—':fmt(s.pick,0)+'%'}</b><span>コメントのうち予想の割合</span></div><div class="st"><b>${s.sh==null?'—':fmt(s.sh,1)}</b><span>1本あたりシェア・リポスト</span></div><span style="font-size:13px;opacity:.9">記録 ${s.n} / ${s.total} 本</span>`}
+function field(r,k,label){return `<label>${label}<input name="${k}" inputmode="decimal" value="${esc(r[k])}"></label>`}
+function render(){
+  const A=AX[axis];
+  for(const b of document.querySelectorAll('#axis button'))b.setAttribute('aria-pressed',b.dataset.axis===axis);
+  for(const b of document.querySelectorAll('#plat button'))b.setAttribute('aria-pressed',b.dataset.p===plat);
+  $('#nl').textContent=A.nl;$('#nr').textContent=A.nr;$('#hl').textContent=A.hl;$('#hr').textContent=A.hr;
+  const e=stats(axis,A.l),p=stats(axis,A.r);
+  $('#sr').innerHTML=side(e);$('#sb').innerHTML=side(p);
+  const live=rows.filter(r=>!r.archived),arc=rows.length-live.length;
+  const done=live.filter(anyRec).length,posted=live.filter(r=>r.posted_at).length,due=live.filter(r=>status(r)[0]==='due').length;
+  let lead=`${live.length}本中、投稿済み・予約済み ${posted}本、記録済み ${done}本。`;
+  if(due)lead+=` いま記録できるのが ${due}本あるよ。`;
+  if(e.n>=3&&p.n>=3&&e.views&&p.views){const w=e.views>p.views?A.nl:A.nr,r=Math.max(e.views,p.views)/Math.min(e.views,p.views);lead+=` 視聴回数は ${w} が ${fmt(r,1)}倍リード。`}
+  else if(live.length)lead+=' 両方3本ずつ記録すると比較が出る。';
+  $('#lead').textContent=live.length?lead:'まだ動画がない。下に tracking.csv を貼って取り込んでね。';
+  $('#showArc').hidden=!arc;$('#showArc').textContent=showArc?'中止した動画を隠す':`中止した動画も表示（${arc}本）`;
+  const list=rows.filter(r=>showArc||!r.archived);
+  $('#list').innerHTML=list.map(r=>{const[s,l]=status(r);const id=esc(r.id);const h=hookOf(r);const P=PL[formPl];
+  return `<div class="v${open===r.id?' open':''}" data-id="${id}">
+  <button type="button" aria-expanded="${open===r.id}"><span class="no ${esc(r.preset)}">${esc(r.n)}</span><span><div class="tt">${esc(r.title)}</div><div class="mt">${esc(r.preset)}${r.batch?' · '+esc(r.batch):''}<span class="ver${h==='classic'?' old':''}">${h==='classic'?'旧版':'新版'}</span><span class="pf">${Object.entries(PL).map(([k,p])=>`<i class="${recorded(r,k)?'on':''}">${k.toUpperCase()}</i>`).join('')}</span></div></span><span class="chip ${s}">${l}</span></button>${r.note&&open!==r.id?`<div class="mt" style="padding:0 14px 12px 66px">メモ：${esc(r.note)}</div>`:''}
+  ${open===r.id?`<div style="padding:4px 14px 16px;display:grid;gap:12px" data-id="${id}">
+   <div class="facts"><span>${esc(r.A)} vs ${esc(r.B)}</span><span>勝者 ${esc(r.winner)}</span><span>本命勝率 ${fmt(num(r.favorite_win_rate)*100)}%</span>${String(r.upset).toLowerCase()==='true'?'<span>番狂わせ</span>':''}${String(r.comeback).toLowerCase()==='true'?'<span>逆転</span>':''}<span>${esc(r.turns)}ターン</span>${r.duration_s?`<span>${esc(r.duration_s)}秒</span>`:''}${r.posted_at?`<span>投稿 ${esc(normTime(r.posted_at))}</span>`:''}</div>
+   <div class="sec">数字（Buffer自動取得）</div>
+   <div class="facts">${Object.entries(PL).map(([k,p])=>recorded(r,k)?`<span><b>${p.name}</b> 視聴 ${fmt(num(r[p.f.views]))} / いいね ${fmt(num(r[p.f.likes]))} / コメント ${fmt(num(r[p.f.comments]))} / シェア ${fmt(num(r[p.f.shares]))}${num(r[p.f.watch])!=null?' / '+p.watch+' '+fmt(num(r[p.f.watch]),1):''}</span>`:`<span><b>${p.name}</b> まだ数字なし</span>`).join('')}</div>
+   ${r.note?`<div class="mt">メモ：${esc(r.note)}</div>`:''}
+   <div class="sec">投稿用（タップでコピー）</div>
+   <div class="up">${[['title','タイトル'],['description','説明文'],['tags','タグ']].map(([k,t])=>`<div class="cp"><div class="hd"><span>${t}</span><button type="button" class="cbtn" data-copy="${k}">コピー</button></div><pre>${r[k]?esc(r[k]):''}</pre></div>`).join('')}</div>
+  </div>`:''}</div>`}).join('');
+}
+$('#axis').addEventListener('click',e=>{const b=e.target.closest('button');if(b){axis=b.dataset.axis;render()}});
+$('#plat').addEventListener('click',e=>{const b=e.target.closest('button');if(b){plat=b.dataset.p;render()}});
+$('#showArc').onclick=()=>{showArc=!showArc;render()};
+$('#list').addEventListener('click',async ev=>{
+  const b=ev.target.closest('.v>button');
+  if(b){const id=b.parentElement.dataset.id;open=open===id?null:id;render();return}
+  const cb=ev.target.closest('[data-copy]');
+  if(cb){const r=rows.find(x=>x.id===cb.closest('[data-id]').dataset.id),t=String(r?.[cb.dataset.copy]||'');if(!t)return;
+    navigator.clipboard.writeText(t).then(()=>{cb.textContent='コピーした';cb.classList.add('ok')},()=>{const pre=cb.parentElement.nextElementSibling,rg=document.createRange();rg.selectNodeContents(pre);const sl=getSelection();sl.removeAllRanges();sl.addRange(rg);cb.textContent='選択した'});
+    setTimeout(()=>{cb.textContent='コピー';cb.classList.remove('ok')},1800);return}
+});
+render();
+const st=$('#state');
+(async()=>{
+  try{
+    const res=await fetch('data/videos.json?'+Date.now());if(!res.ok)throw new Error(res.status);
+    const j=await res.json();$('#upd').textContent=(j.updated_at||'').replace('T',' ').slice(0,16)+' UTC';
+    rows=Object.entries(j.videos).map(([id,d])=>({...d,id})).sort((a,b)=>String(b.batch).localeCompare(String(a.batch))||String(normTime(b.posted_at)).localeCompare(String(normTime(a.posted_at)))||a.n-b.n);
+    st.hidden=true;render();
+  }catch(e){st.hidden=false;st.textContent='データを読み込めなかった：'+(e.message||e)}
+})();
+}
+</script></body></html>
