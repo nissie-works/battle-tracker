@@ -89,7 +89,7 @@ input:focus,textarea:focus,button:focus-visible{outline:3px solid var(--yel);out
   <div class="list" id="list"></div>
   <div class="row" style="margin-top:12px"><button class="btn ghost" id="showArc"></button></div>
 </div>
-<p class="sub band" style="padding-top:0">数字は毎朝7:47ごろ、GitHub Actions が Buffer から自動で取り込む（データ更新: <span id="upd">—</span>）。</p>
+<p class="sub band" style="padding-top:0">動画データ更新: <span id="upd">—</span> UTC / Buffer数字取得: <span id="metricsUpd">—</span> UTC</p>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -180,9 +180,9 @@ const st=$('#state');
 (async()=>{
   try{
     const res=await fetch('data/videos.json?'+Date.now());if(!res.ok)throw new Error(res.status);
-    const j=await res.json();$('#upd').textContent=(j.updated_at||'').replace('T',' ').slice(0,16)+' UTC';
+    const j=await res.json();$('#upd').textContent=(j.updated_at||'—').replace('T',' ').slice(0,16);$('#metricsUpd').textContent=(j.metrics_fetched_at||'—').replace('T',' ').slice(0,16);const ms=j.metrics_status||'missing';const mf=j.metrics_fetched_at?j.metrics_fetched_at.replace('T',' ').slice(0,16)+' UTC':'取得時刻なし';st.hidden=false;st.textContent=ms==='fresh'?'Buffer数字は24時間以内に取得済み（'+mf+'）。投稿直後のSNSは反映待ちの場合があります。':ms==='stale'?'Buffer数字が古いため、最新の数字ではありません（'+mf+'）。':ms==='invalid'?'Buffer数字の取得データを検証できません。最新の数字ではない可能性があります。':'Buffer数字がまだ取得されていません。';
     rows=Object.entries(j.videos).map(([id,d])=>({...d,id})).sort((a,b)=>String(b.batch).localeCompare(String(a.batch))||String(normTime(b.posted_at)).localeCompare(String(normTime(a.posted_at)))||a.n-b.n);
-    st.hidden=true;render();
+    render();
   }catch(e){st.hidden=false;st.textContent='データを読み込めなかった：'+(e.message||e)}
 })();
 }
