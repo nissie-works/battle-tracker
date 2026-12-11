@@ -36,7 +36,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Sync from shorts-factory
         env:
-          GH_TOKEN: \${{ secrets.SF_TOKEN }}
+          GH_TOKEN: ${{ secrets.SF_TOKEN }}
         run: python3 scripts/sync.py
       - name: Commit data
         run: |
@@ -59,7 +59,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: \${{ steps.d.outputs.page_url }}
+      url: ${{ steps.d.outputs.page_url }}
     steps:
       - id: d
         uses: actions/deploy-pages@v4
