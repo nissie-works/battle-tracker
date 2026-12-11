@@ -1,6 +1,8 @@
 name: Sync & deploy tracker
 # Daily schedule is a fallback; normal sync follows the Buffer metrics completion event.
 on:
+  pull_request:
+    paths: ["index.html", "scripts/**", "tests/**", ".github/workflows/**"]
   schedule:
     - cron: "47 22 * * *"
   workflow_dispatch:
@@ -17,7 +19,7 @@ concurrency:
   group: tracker
   cancel-in-progress: false
 jobs:
-  build:
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,6 +28,12 @@ jobs:
           python-version: "3.12"
       - name: Run sync tests
         run: python3 -m unittest discover -s tests -v
+  build:
+    if: github.event_name != 'pull_request'
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
       - name: Sync from shorts-factory
         env:
           GH_TOKEN: \${{ secrets.SF_TOKEN }}
@@ -46,6 +54,7 @@ jobs:
         with:
           path: _site
   deploy:
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     environment:
