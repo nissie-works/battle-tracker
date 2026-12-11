@@ -105,11 +105,14 @@ def main():
  state=json.loads(VIDEOS.read_text()) if VIDEOS.exists() else {"videos":{}};videos=state.get("videos",{});rels=releases()
  for rel in sorted((r for r in rels if r.get("tag_name","").startswith("battle-2")),key=lambda r:r["tag_name"]):from_release(rel,videos)
  overrides=load_overrides();apply_overrides(videos,overrides);mrel=next((r for r in rels if r.get("tag_name")=="battle-metrics"),None);data=None
+ metrics_invalid=False
  if mrel:
   try:
    raw=asset(mrel,"metrics.json");data=json.loads(raw) if raw else None
-  except (json.JSONDecodeError,UnicodeDecodeError) as e:print(f"WARN invalid metrics.json: {e}")
- if not mrel or data is None:count,status,fetched=0,"missing",None
+  except (json.JSONDecodeError,UnicodeDecodeError) as e:
+   metrics_invalid=True;print(f"WARN invalid metrics.json: {e}")
+ if not mrel or (data is None and not metrics_invalid):count,status,fetched=0,"missing",None
+ elif metrics_invalid:count,status,fetched=0,"invalid",None
  else:count,status,fetched=apply_metrics(data,videos)
  apply_overrides(videos,overrides)
  state={"updated_at":iso_now(),"metrics_fetched_at":fetched,"metrics_status":status,"metrics_release":mrel.get("tag_name") if mrel else None,"videos":videos}
