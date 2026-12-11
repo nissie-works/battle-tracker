@@ -13,6 +13,7 @@ Who Wins? Arena のバトル動画の記録ページ。shorts-factory の Buffer
 
 - `repository_dispatch` の event type `buffer-metrics-updated` で同期を起動する。
 - 毎朝の schedule と `workflow_dispatch` はフォールバックとして維持する。
+- shorts-factory から送るfine-grained PATは、GitHubのrepository_dispatch API要件に合わせてbattle-trackerリポジトリのみの `Contents: write` とする（`Actions: write` ではない）。有効期限を設定してSecretで管理する。
 - `metrics.json.fetched_at` が24時間以内の場合だけ数字を適用する。古い・不正なデータでは動画情報のみ更新する。
 - 投稿の照合は service別の `buffer_post_ids` を優先し、初回だけ完全一致タイトルで一意に照合する。部分一致や複数候補は適用しない。
 - 投稿済み判定は Buffer の `due_at` を使う。投稿別 `metrics_updated_at` が欠けていてもfreshな数字は適用するが、時刻は更新しない。
